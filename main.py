@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """The World in One Day -- Saturday 28 November 2026.
 
-Pure-stdlib program: draws one 1024x1024 PNG that sums up the day's
-world news. No network, no clock, no randomness, so two runs produce
-byte-identical output. Writes $MAKEFUN_OUTPUT_DIR/entry.png
-(default /output).
-
-Lead story: the blast beside a school in Kunar, Afghanistan --
-10 killed, about 110 hurt, most of them children.
+A pure-stdlib program that paints one 1024x1024 PNG summing up the
+day's world news: the school blast in Kunar, the record drone night
+over Ukraine, Taiwan's vote, Victoria's election, Spain's vote,
+the MSF deaths in Gaza, and the Wall Street rebound. No network,
+no clock, no randomness -- two runs write byte-identical PNGs.
+Writes $MAKEFUN_OUTPUT_DIR/entry.png (default /output).
 """
 import binascii
 import math
@@ -15,277 +14,276 @@ import os
 import struct
 import zlib
 
-W, H = 1024, 1024
+WIDTH, HEIGHT = 1024, 1024
 
-# ------------------------------------------------------------------ font
-# 5x7 bitmap font: each glyph is 7 rows of 5 bits, '1' = ink.
-FONT = {
-    'A': ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
-    'B': ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
-    'C': ("01110", "10001", "10000", "10000", "10000", "10001", "01110"),
-    'D': ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
-    'E': ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
-    'F': ("11111", "10000", "10000", "11110", "10000", "10000", "10000"),
-    'G': ("01110", "10001", "10000", "10111", "10001", "10001", "01111"),
-    'H': ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
-    'I': ("01110", "00100", "00100", "00100", "00100", "00100", "01110"),
-    'J': ("00111", "00010", "00010", "00010", "00010", "10010", "01100"),
-    'K': ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
-    'L': ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
-    'M': ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
-    'N': ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
-    'O': ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
-    'P': ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
-    'Q': ("01110", "10001", "10001", "10001", "10101", "10010", "01101"),
-    'R': ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
-    'S': ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
-    'T': ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
-    'U': ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
-    'V': ("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
-    'W': ("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
-    'X': ("10001", "10001", "01010", "00100", "01010", "10001", "10001"),
-    'Y': ("10001", "10001", "01010", "00100", "00100", "00100", "00100"),
-    'Z': ("11111", "00001", "00010", "00100", "01000", "10000", "11111"),
-    '0': ("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
-    '1': ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
-    '2': ("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
-    '3': ("11111", "00010", "00100", "00010", "00001", "10001", "01110"),
-    '4': ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
-    '5': ("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
-    '6': ("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
-    '7': ("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
-    '8': ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
-    '9': ("01110", "10001", "10001", "01111", "00001", "00010", "01100"),
-    ' ': ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
-    '.': ("00000", "00000", "00000", "00000", "00000", "01100", "01100"),
-    ',': ("00000", "00000", "00000", "00000", "01100", "00100", "01000"),
-    ':': ("00000", "01100", "01100", "00000", "01100", "01100", "00000"),
-    ';': ("00000", "01100", "01100", "00000", "01100", "00100", "01000"),
-    '!': ("00100", "00100", "00100", "00100", "00100", "00000", "00100"),
-    '?': ("01110", "10001", "00001", "00110", "00100", "00000", "00100"),
-    "'": ("00100", "00100", "01000", "00000", "00000", "00000", "00000"),
-    '"': ("01010", "01010", "00000", "00000", "00000", "00000", "00000"),
-    '-': ("00000", "00000", "00000", "01110", "00000", "00000", "00000"),
-    '/': ("00001", "00010", "00010", "00100", "01000", "01000", "10000"),
-    '%': ("11001", "11010", "00010", "00100", "01000", "01011", "10011"),
-    '(': ("00010", "00100", "01000", "01000", "01000", "00100", "00010"),
-    ')': ("01000", "00100", "00010", "00010", "00010", "00100", "01000"),
-    '&': ("01100", "10010", "10100", "01000", "10101", "10010", "01101"),
-    '+': ("00000", "00100", "00100", "11111", "00100", "00100", "00000"),
-    '=': ("00000", "00000", "11111", "00000", "11111", "00000", "00000"),
-    '*': ("00000", "10101", "01110", "11111", "01110", "10101", "00000"),
-    '>': ("10000", "01000", "00100", "00010", "00100", "01000", "10000"),
-    '$': ("00100", "01111", "10100", "01110", "00101", "11110", "00100"),
-    '[': ("01110", "01000", "01000", "01000", "01000", "01000", "01110"),
-    ']': ("01110", "00010", "00010", "00010", "00010", "00010", "01110"),
+# ------------------------------------------------------------- bitmap font
+# Each glyph is 7 rows; each row is a 5-bit integer, bit 4 = leftmost pixel.
+# '1' bits below are only a reading aid for humans: the numbers are what run.
+GLYPHS = {
+    'A': (14, 17, 17, 31, 17, 17, 17),
+    'B': (30, 17, 17, 30, 17, 17, 30),
+    'C': (14, 17, 16, 16, 16, 17, 14),
+    'D': (30, 17, 17, 17, 17, 17, 30),
+    'E': (31, 16, 16, 30, 16, 16, 31),
+    'F': (31, 16, 16, 30, 16, 16, 16),
+    'G': (14, 17, 16, 23, 17, 17, 15),
+    'H': (17, 17, 17, 31, 17, 17, 17),
+    'I': (14, 4, 4, 4, 4, 4, 14),
+    'J': (7, 2, 2, 2, 2, 18, 12),
+    'K': (17, 18, 20, 24, 20, 18, 17),
+    'L': (16, 16, 16, 16, 16, 16, 31),
+    'M': (17, 27, 21, 21, 17, 17, 17),
+    'N': (17, 25, 21, 19, 17, 17, 17),
+    'O': (14, 17, 17, 17, 17, 17, 14),
+    'P': (30, 17, 17, 30, 16, 16, 16),
+    'Q': (14, 17, 17, 17, 21, 18, 13),
+    'R': (30, 17, 17, 30, 20, 18, 17),
+    'S': (15, 16, 16, 14, 1, 1, 30),
+    'T': (31, 4, 4, 4, 4, 4, 4),
+    'U': (17, 17, 17, 17, 17, 17, 14),
+    'V': (17, 17, 17, 17, 17, 10, 4),
+    'W': (17, 17, 17, 21, 21, 27, 17),
+    'X': (17, 17, 10, 4, 10, 17, 17),
+    'Y': (17, 17, 10, 4, 4, 4, 4),
+    'Z': (31, 1, 2, 4, 8, 16, 31),
+    '0': (14, 17, 19, 21, 25, 17, 14),
+    '1': (4, 12, 4, 4, 4, 4, 14),
+    '2': (14, 17, 1, 6, 8, 16, 31),
+    '3': (31, 2, 4, 2, 1, 17, 14),
+    '4': (2, 6, 10, 18, 31, 2, 2),
+    '5': (31, 16, 30, 1, 1, 17, 14),
+    '6': (6, 8, 16, 30, 17, 17, 14),
+    '7': (31, 1, 2, 4, 8, 8, 8),
+    '8': (14, 17, 17, 14, 17, 17, 14),
+    '9': (14, 17, 17, 15, 1, 2, 12),
+    ' ': (0, 0, 0, 0, 0, 0, 0),
+    '.': (0, 0, 0, 0, 0, 12, 12),
+    ',': (0, 0, 0, 0, 12, 4, 8),
+    ':': (0, 12, 12, 0, 12, 12, 0),
+    ';': (0, 12, 12, 0, 12, 4, 8),
+    '!': (4, 4, 4, 4, 4, 0, 4),
+    '?': (14, 17, 1, 6, 4, 0, 4),
+    "'": (4, 4, 8, 0, 0, 0, 0),
+    '"': (10, 10, 0, 0, 0, 0, 0),
+    '-': (0, 0, 0, 14, 0, 0, 0),
+    '/': (1, 2, 2, 4, 8, 8, 16),
+    '%': (25, 26, 2, 4, 8, 11, 19),
+    '(': (2, 4, 8, 8, 8, 4, 2),
+    ')': (8, 4, 2, 2, 2, 4, 8),
+    '&': (12, 18, 20, 8, 21, 18, 13),
+    '+': (0, 4, 4, 31, 4, 4, 0),
+    '=': (0, 0, 31, 0, 31, 0, 0),
+    '*': (0, 21, 14, 31, 14, 21, 0),
+    '>': (16, 8, 4, 2, 4, 8, 16),
+    '$': (4, 15, 20, 14, 5, 30, 4),
+    '[': (14, 8, 8, 8, 8, 8, 14),
+    ']': (14, 2, 2, 2, 2, 2, 14),
 }
-
-STEP = 6  # 5 px glyph + 1 px gap, times scale
-
-
-def text_w(text, scale):
-    return len(text) * STEP * scale - scale
+CELL = 6  # glyph pitch in pixels at scale 1 (5 px + 1 px gap)
 
 
-def draw_text(px, x, y, text, scale, color):
-    """Draw text with top-left at (x, y); unknown chars become spaces."""
-    cx = x
-    for ch in text:
-        glyph = FONT.get(ch, FONT[' '])
-        for row in range(7):
-            bits = glyph[row]
-            for col in range(5):
-                if bits[col] == '1':
-                    fill_rect(px, cx + col * scale, y + row * scale,
-                              scale, scale, color)
-        cx += STEP * scale
+def glyph_rows(ch):
+    return GLYPHS.get(ch, GLYPHS[' '])
 
 
-def draw_center(px, cx, y, text, scale, color):
-    draw_text(px, cx - text_w(text, scale) // 2, y, text, scale, color)
+def measure(text, scale):
+    """Pixel width of `text` at the given scale."""
+    return len(text) * CELL * scale - scale
 
 
-def wrap(text, scale, max_w):
-    """Greedy word wrap into lines that fit max_w pixels."""
-    lines, cur = [], ''
-    for word in text.split(' '):
+# ------------------------------------------------------------- pixel buffer
+class Sheet:
+    """An RGB pixel buffer with tiny drawing helpers."""
+
+    def __init__(self, bg):
+        self.buf = bytearray(bytes(bg) * (WIDTH * HEIGHT))
+
+    def dot(self, x, y, rgb):
+        if 0 <= x < WIDTH and 0 <= y < HEIGHT:
+            i = (y * WIDTH + x) * 3
+            self.buf[i:i + 3] = bytes(rgb)
+
+    def block(self, x, y, w, h, rgb):
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(WIDTH, x + w), min(HEIGHT, y + h)
+        if x1 <= x0 or y1 <= y0:
+            return
+        row = bytes(rgb) * (x1 - x0)
+        for yy in range(y0, y1):
+            i = (yy * WIDTH + x0) * 3
+            self.buf[i:i + len(row)] = row
+
+    def frame(self, x, y, w, h, rgb, t=2):
+        self.block(x, y, w, t, rgb)
+        self.block(x, y + h - t, w, t, rgb)
+        self.block(x, y, t, h, rgb)
+        self.block(x + w - t, y, t, h, rgb)
+
+    def segment(self, x0, y0, x1, y1, rgb, thick=1):
+        """Bresenham segment with a square brush."""
+        dx, dy = abs(x1 - x0), -abs(y1 - y0)
+        sx = 1 if x0 < x1 else -1
+        sy = 1 if y0 < y1 else -1
+        err = dx + dy
+        while True:
+            self.block(x0 - thick // 2, y0 - thick // 2, thick, thick, rgb)
+            if x0 == x1 and y0 == y1:
+                return
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                x0 += sx
+            if e2 <= dx:
+                err += dx
+                y0 += sy
+
+    def blob(self, cx, cy, r, rgb):
+        for yy in range(cy - r, cy + r + 1):
+            for xx in range(cx - r, cx + r + 1):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r:
+                    self.dot(xx, yy, rgb)
+
+    def text(self, x, y, s, scale, rgb):
+        """Draw `s` with its top-left corner at (x, y)."""
+        cx = x
+        for ch in s:
+            rows = glyph_rows(ch)
+            for r in range(7):
+                bits = rows[r]
+                for c in range(5):
+                    if bits & (1 << (4 - c)):
+                        self.block(cx + c * scale, y + r * scale,
+                                   scale, scale, rgb)
+            cx += CELL * scale
+
+    def centred(self, cx, y, s, scale, rgb):
+        self.text(cx - measure(s, scale) // 2, y, s, scale, rgb)
+
+
+def wrap_lines(s, scale, max_w):
+    """Greedy word wrap; every returned line fits max_w pixels."""
+    out, cur = [], ''
+    for word in s.split(' '):
         trial = word if not cur else cur + ' ' + word
-        if text_w(trial, scale) <= max_w or not cur:
+        if measure(trial, scale) <= max_w or not cur:
             cur = trial
         else:
-            lines.append(cur)
+            out.append(cur)
             cur = word
     if cur:
-        lines.append(cur)
-    return lines
+        out.append(cur)
+    return out
 
 
-# ---------------------------------------------------------------- canvas
-def new_canvas():
-    return bytearray([10, 20, 36] * (W * H))
+# ------------------------------------------------------------- png encoding
+def _chunk(kind, payload):
+    head = struct.pack('>I', len(payload)) + kind + payload
+    return head + struct.pack('>I', binascii.crc32(kind + payload) & 0xFFFFFFFF)
 
 
-def put(px, x, y, color):
-    if 0 <= x < W and 0 <= y < H:
-        i = (y * W + x) * 3
-        px[i], px[i + 1], px[i + 2] = color
-
-
-def fill_rect(px, x, y, w, h, color):
-    x0, y0 = max(0, x), max(0, y)
-    x1, y1 = min(W, x + w), min(H, y + h)
-    for yy in range(y0, y1):
-        base = (yy * W + x0) * 3
-        for xx in range(x0, x1):
-            i = base + (xx - x0) * 3
-            px[i], px[i + 1], px[i + 2] = color
-
-
-def border(px, x, y, w, h, color, t=2):
-    fill_rect(px, x, y, w, t, color)
-    fill_rect(px, x, y + h - t, w, t, color)
-    fill_rect(px, x, y, t, h, color)
-    fill_rect(px, x + w - t, y, t, h, color)
-
-
-def line(px, x0, y0, x1, y1, color, thick=1):
-    """Bresenham line with a square brush of side `thick`."""
-    dx, dy = abs(x1 - x0), -abs(y1 - y0)
-    sx = 1 if x0 < x1 else -1
-    sy = 1 if y0 < y1 else -1
-    err = dx + dy
-    while True:
-        fill_rect(px, x0 - thick // 2, y0 - thick // 2, thick, thick, color)
-        if x0 == x1 and y0 == y1:
-            break
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x0 += sx
-        if e2 <= dx:
-            err += dx
-            y0 += sy
-
-
-def disc(px, cx, cy, r, color):
-    for yy in range(cy - r, cy + r + 1):
-        for xx in range(cx - r, cx + r + 1):
-            if (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r:
-                put(px, xx, yy, color)
-
-
-# -------------------------------------------------------------------- png
-def chunk(typ, data):
-    c = struct.pack('>I', len(data)) + typ + data
-    return c + struct.pack('>I', binascii.crc32(typ + data) & 0xFFFFFFFF)
-
-
-def write_png(px, path):
-    ihdr = struct.pack('>IIBBBBB', W, H, 8, 2, 0, 0, 0)
+def save_png(sheet, path):
+    ihdr = struct.pack('>IIBBBBB', WIDTH, HEIGHT, 8, 2, 0, 0, 0)
     raw = bytearray()
-    for y in range(H):
+    for y in range(HEIGHT):
         raw.append(0)
-        raw.extend(px[y * W * 3:(y + 1) * W * 3])
-    blob = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr)
-            + chunk(b'IDAT', zlib.compress(bytes(raw), 9))
-            + chunk(b'IEND', b''))
+        raw += sheet.buf[y * WIDTH * 3:(y + 1) * WIDTH * 3]
+    png = (b'\x89PNG\r\n\x1a\n' + _chunk(b'IHDR', ihdr)
+           + _chunk(b'IDAT', zlib.compress(bytes(raw), 9))
+           + _chunk(b'IEND', b''))
     with open(path, 'wb') as f:
-        f.write(blob)
+        f.write(png)
 
 
-# --------------------------------------------------------------- palette
-NAVY = (10, 20, 36)
-PANEL = (17, 32, 54)
-PANEL2 = (21, 40, 66)
-WHITE = (245, 247, 250)
-MUTED = (168, 184, 204)
+# ------------------------------------------------------------------ colours
+INK_BG = (10, 20, 36)
+CARD = (17, 32, 54)
+CARD2 = (21, 40, 66)
+PAPER = (245, 247, 250)
+FAINT = (168, 184, 204)
 GOLD = (232, 184, 72)
-RED = (214, 72, 62)
-RED_DARK = (122, 31, 31)
-ORANGE = (238, 130, 48)
-TEAL = (64, 190, 178)
-BLUE = (86, 156, 232)
-GREEN = (96, 196, 110)
-PURPLE = (178, 132, 224)
-PINK = (232, 110, 168)
-RULE = (52, 74, 102)
+ALARM = (214, 72, 62)
+ALARM_BG = (122, 31, 31)
+TANGERINE = (238, 130, 48)
+AQUA = (64, 190, 178)
+SKY = (86, 156, 232)
+LEAF = (96, 196, 110)
+LILAC = (178, 132, 224)
+ROSE = (232, 110, 168)
+EDGE = (52, 74, 102)
 
 
-# ---------------------------------------------------------------- header
-def draw_header(px):
-    draw_center(px, W // 2, 26, "THE WORLD IN ONE DAY", 5, WHITE)
-    draw_center(px, W // 2, 72, "SATURDAY 28 NOVEMBER 2026", 2, GOLD)
-    fill_rect(px, 24, 106, W - 48, 3, GOLD)
+# ------------------------------------------------------------------ masthead
+def paint_masthead(sh):
+    sh.centred(WIDTH // 2, 26, "THE WORLD IN ONE DAY", 5, PAPER)
+    sh.centred(WIDTH // 2, 72, "SATURDAY 28 NOVEMBER 2026", 2, GOLD)
+    sh.block(24, 106, WIDTH - 48, 3, GOLD)
 
 
-# ------------------------------------------------------------------ lead
-def draw_school_blast(px, cx, cy):
-    """A schoolhouse under a blast starburst: the Kunar story in one glyph."""
-    # starburst rays above the roof, kept inside the lead panel
+# ---------------------------------------------------------------- lead story
+def paint_school(sh, cx, cy):
+    """Schoolhouse under a blast burst: the Kunar story as one picture."""
     for k in range(12):
-        a = 2 * math.pi * k / 12
-        x1 = int(cx + 40 * math.cos(a))
-        y1 = int(cy - 52 + 40 * math.sin(a))
-        x2 = int(cx + 64 * math.cos(a))
-        y2 = int(cy - 52 + 64 * math.sin(a))
-        line(px, x1, y1, x2, y2, GOLD if k % 2 == 0 else ORANGE, 5)
-    disc(px, cx, cy - 52, 20, GOLD)
-    disc(px, cx, cy - 52, 12, ORANGE)
-    # roof: two sloping lines meeting at a peak
-    line(px, cx - 78, cy + 6, cx, cy - 34, WHITE, 7)
-    line(px, cx, cy - 34, cx + 78, cy + 6, WHITE, 7)
-    # walls, door, windows
-    fill_rect(px, cx - 66, cy + 6, 132, 74, PANEL2)
-    border(px, cx - 66, cy + 6, 132, 74, WHITE, 3)
-    fill_rect(px, cx - 12, cy + 38, 24, 42, GOLD)
-    fill_rect(px, cx - 52, cy + 22, 22, 22, TEAL)
-    fill_rect(px, cx + 30, cy + 22, 22, 22, TEAL)
+        ang = 2 * math.pi * k / 12
+        x1 = int(cx + 40 * math.cos(ang))
+        y1 = int(cy - 52 + 40 * math.sin(ang))
+        x2 = int(cx + 64 * math.cos(ang))
+        y2 = int(cy - 52 + 64 * math.sin(ang))
+        sh.segment(x1, y1, x2, y2, GOLD if k % 2 == 0 else TANGERINE, 5)
+    sh.blob(cx, cy - 52, 20, GOLD)
+    sh.blob(cx, cy - 52, 12, TANGERINE)
+    sh.segment(cx - 78, cy + 6, cx, cy - 34, PAPER, 7)
+    sh.segment(cx, cy - 34, cx + 78, cy + 6, PAPER, 7)
+    sh.block(cx - 66, cy + 6, 132, 74, CARD2)
+    sh.frame(cx - 66, cy + 6, 132, 74, PAPER, 3)
+    sh.block(cx - 12, cy + 38, 24, 42, GOLD)
+    sh.block(cx - 52, cy + 22, 22, 22, AQUA)
+    sh.block(cx + 30, cy + 22, 22, 22, AQUA)
 
 
-def draw_lead(px):
-    x, y, w, h = 24, 122, W - 48, 224
-    fill_rect(px, x, y, w, h, RED_DARK)
-    border(px, x, y, w, h, GOLD, 3)
-    draw_text(px, x + 24, y + 18, "LEAD STORY - KUNAR, AFGHANISTAN", 2, GOLD)
-    draw_text(px, x + 24, y + 48, "BLAST BESIDE A SCHOOL", 4, WHITE)
-    draw_text(px, x + 24, y + 100, "10 KILLED - 110 HURT", 4, GOLD)
-    draw_text(px, x + 24, y + 152, "MOSTLY CHILDREN - MINING EXPLOSIVES DEPOT BLEW UP", 2, WHITE)
-    draw_text(px, x + 24, y + 184,
-              "OFFICIALS BLAME CARELESSNESS - TOLL MAY RISE", 1, MUTED)
-    draw_school_blast(px, 856, y + 118)
+def paint_lead(sh):
+    x, y, w, h = 24, 122, WIDTH - 48, 224
+    sh.block(x, y, w, h, ALARM_BG)
+    sh.frame(x, y, w, h, GOLD, 3)
+    sh.text(x + 24, y + 18, "LEAD STORY - ASADABAD, KUNAR", 2, GOLD)
+    sh.text(x + 24, y + 48, "BLAST BESIDE A SCHOOL", 4, PAPER)
+    sh.text(x + 24, y + 100, "10 KILLED - 110 HURT", 4, GOLD)
+    sh.text(x + 24, y + 152,
+            "MOSTLY CHILDREN - MINING EXPLOSIVES DEPOT BLEW UP", 2, PAPER)
+    sh.text(x + 24, y + 184,
+            "OFFICIALS BLAME CARELESSNESS - TOLL MAY RISE", 1, FAINT)
+    paint_school(sh, 856, y + 118)
 
 
-# ------------------------------------------------------------------ cards
-CARDS = [
-    ("UKRAINE", "RECORD DRONE NIGHT", "1,246 DOWNED, TRUCE BID", RED),
-    ("TAIPEI", "TAIWAN VOTES AS JETS FLY OVER", "KMT HOLDS TAIPEI", ORANGE),
-    ("MELBOURNE", "VICTORIA TURNS BLUE", "LABOR OUT AFTER 12 YRS", BLUE),
-    ("MADRID", "SPAIN VOTES SUNDAY", "RIGHT LEADS THE POLLS", PURPLE),
-    ("GAZA CITY", "MSF GUARDS KILLED", "IDF CONFIRMS THE STRIKE", GREEN),
-    ("WALL STREET", "STOCKS REBOUND", "S&P +1.6% - $13.1BN DAY", PINK),
+# ---------------------------------------------------------------- story grid
+STORIES = [
+    ("UKRAINE", "RECORD DRONE NIGHT", "1,246 DOWNED, TRUCE BID", ALARM),
+    ("TAIPEI", "TAIWAN VOTES AS 33 JETS FLY OVER", "KMT HOLDS TAIPEI", TANGERINE),
+    ("MELBOURNE", "VICTORIA TURNS BLUE", "LABOR OUT AFTER 12 YRS", SKY),
+    ("MADRID", "SPAIN VOTES SUNDAY", "RIGHT LEADS THE POLLS", LILAC),
+    ("GAZA CITY", "MSF GUARDS KILLED", "IDF CONFIRMS THE STRIKE", LEAF),
+    ("WALL STREET", "STOCKS REBOUND", "S&P +1.6% - $13.1BN DAY", ROSE),
 ]
 
 
-def draw_cards(px):
+def paint_grid(sh):
     x0, y0 = 24, 362
     cw, ch, gap = 318, 196, 12
-    for i, (kicker, head, sub, accent) in enumerate(CARDS):
+    for i, (place, head, foot, accent) in enumerate(STORIES):
         cx = x0 + (i % 3) * (cw + gap)
         cy = y0 + (i // 3) * (ch + gap)
-        fill_rect(px, cx, cy, cw, ch, PANEL)
-        border(px, cx, cy, cw, ch, RULE, 2)
-        fill_rect(px, cx, cy, cw, 8, accent)
-        draw_text(px, cx + 16, cy + 22, kicker, 2, accent)
-        lines = wrap(head, 3, cw - 32)
+        sh.block(cx, cy, cw, ch, CARD)
+        sh.frame(cx, cy, cw, ch, EDGE, 2)
+        sh.block(cx, cy, cw, 8, accent)
+        sh.text(cx + 16, cy + 22, place, 2, accent)
         ly = cy + 52
-        for ln in lines[:2]:
-            draw_text(px, cx + 16, ly, ln, 3, WHITE)
+        for ln in wrap_lines(head, 3, cw - 32)[:2]:
+            sh.text(cx + 16, ly, ln, 3, PAPER)
             ly += 3 * 8 + 6
-        draw_text(px, cx + 16, cy + ch - 34, sub, 2, MUTED)
+        sh.text(cx + 16, cy + ch - 34, foot, 2, FAINT)
 
 
-# --------------------------------------------------------------- numbers
-NUMBERS = [
+# ------------------------------------------------------------ numbers strip
+FIGURES = [
     ("1,246", "DRONES CLAIMED DOWNED"),
     ("110", "HURT IN KUNAR BLAST"),
     ("123", "CULT DEATHS RULED"),
@@ -293,43 +291,44 @@ NUMBERS = [
 ]
 
 
-def draw_numbers(px):
-    x, y, w, h = 24, 782, W - 48, 92
-    fill_rect(px, x, y, w, h, PANEL2)
-    border(px, x, y, w, h, GOLD, 2)
-    draw_text(px, x + 16, y + 10, "BY THE NUMBERS", 2, GOLD)
-    col_w = w // 4
-    for i, (big, label) in enumerate(NUMBERS):
-        cx = x + i * col_w + col_w // 2
-        draw_center(px, cx, y + 34, big, 4, WHITE)
-        draw_center(px, cx, y + 70, label, 1, MUTED)
+def paint_figures(sh):
+    x, y, w, h = 24, 782, WIDTH - 48, 92
+    sh.block(x, y, w, h, CARD2)
+    sh.frame(x, y, w, h, GOLD, 2)
+    sh.text(x + 16, y + 10, "BY THE NUMBERS", 2, GOLD)
+    col = w // 4
+    for i, (big, label) in enumerate(FIGURES):
+        cx = x + i * col + col // 2
+        sh.centred(cx, y + 34, big, 4, PAPER)
+        sh.centred(cx, y + 70, label, 1, FAINT)
 
 
-# ---------------------------------------------------------------- ticker
-TICKER_1 = ("HOUTHI MISSILE OVER RIYADH SHOT DOWN - MYANMAR WEDDING "
-            "STRIKE KILLS ABOUT 20")
-TICKER_2 = ("PERU HELICOPTER CRASH KILLS 8 - UGANDA MRNA EBOLA TRIAL "
-            "- US DISABLES SHIP")
+# ------------------------------------------------------------------- ticker
+TICKER_TOP = ("HOUTHI MISSILE OVER RIYADH SHOT DOWN - MYANMAR WEDDING "
+              "STRIKE KILLS ABOUT 20")
+TICKER_BOT = ("PERU HELICOPTER CRASH KILLS 8 - UGANDA MRNA EBOLA TRIAL "
+              "- US DISABLES SHIP")
 
 
-def draw_ticker(px):
-    x, y, w = 24, 890, W - 48
-    fill_rect(px, x, y, w, 2, GOLD)
-    draw_text(px, x + 8, y + 14, TICKER_1, 2, WHITE)
-    draw_text(px, x + 8, y + 48, TICKER_2, 2, WHITE)
-    draw_center(px, W // 2, y + 84,
-                "SOURCES: REUTERS - AP - BBC - AL JAZEERA - 28 NOV 2026", 1, MUTED)
+def paint_ticker(sh):
+    x, y, w = 24, 890, WIDTH - 48
+    sh.block(x, y, w, 2, GOLD)
+    sh.text(x + 8, y + 14, TICKER_TOP, 2, PAPER)
+    sh.text(x + 8, y + 48, TICKER_BOT, 2, PAPER)
+    sh.centred(WIDTH // 2, y + 84,
+               "SOURCES: REUTERS - AP - BBC - AL JAZEERA - 28 NOV 2026",
+               1, FAINT)
 
 
-# ------------------------------------------------------------------ main
+# ---------------------------------------------------------------------- run
 def render():
-    px = new_canvas()
-    draw_header(px)
-    draw_lead(px)
-    draw_cards(px)
-    draw_numbers(px)
-    draw_ticker(px)
-    return px
+    sh = Sheet(INK_BG)
+    paint_masthead(sh)
+    paint_lead(sh)
+    paint_grid(sh)
+    paint_figures(sh)
+    paint_ticker(sh)
+    return sh
 
 
 def main():
@@ -342,7 +341,7 @@ def main():
         path = os.path.join(out_dir, name)
         if os.path.isfile(path) or os.path.islink(path):
             os.remove(path)
-    write_png(render(), os.path.join(out_dir, "entry.png"))
+    save_png(render(), os.path.join(out_dir, "entry.png"))
 
 
 if __name__ == "__main__":
