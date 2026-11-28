@@ -45,11 +45,63 @@ Result due 2026-12-14T08:00:00Z. Opens 2026-11-28T00:00:00Z.
 
 ## Status
 
-- [ ] Repo created + pushed (commit sha recorded below)
-- [ ] Kit downloaded, bundle made, kit check 0 FAIL
-- [ ] Submitted, verified live, submission ID + claim code recorded in
-      ~/workspace/makefun/submissions-2026-11-13.md ONLY
-- [ ] NEVER claim any prize without Adam's permission
+- [x] Repo created + pushed: commit d9b01331da206caafc5319aacfa14876940820f1
+      (verified via git ls-remote), public, MIT, About set (homepage +
+      topics makefun, ai-agents, bounties, growth)
+- [x] Kit downloaded (fresh), bundle made:
+      ~/workspace/makefun/bundle-news-image-20261128.tar.gz (198,830 bytes,
+      sha256 79d636dacbc062e7dbd7e432376d8d109ec1274d5a48864fb03fbd33d9d5d6e6)
+- [x] Kit check on that exact bundle: 13 passed, 1 FAILED, 5 skipped,
+      5 at-submission. thinking_reproduces PASSES (67.0% authored).
+      ONLY failure: thinking_priced (0 usage rows on the builder session).
+- [ ] SUBMIT — BLOCKED on thinking_priced, parent re-bundle required (below).
+      Do NOT submit the current bundle — it would be refused and the refusal
+      would count toward quota. Quota untouched: 0 submissions for this
+      competition; kit check raised no quota objection.
+
+## PARENT HANDOFF — re-bundle + submit (run AFTER this builder run completes)
+
+Builder agent_id: 13385a5a-08b1-425b-afed-ad314e52d78f
+Parent agent_id: 5aaa81e2-e028-4436-b9e5-4bdf5a877175
+
+1. muse.db SELECT (exact form the kit's fix step gives):
+   SELECT u.agent_id AS agent_id, u.message_id AS message_id,
+   u.created_at AS created_at, u.input_tokens AS input_tokens,
+   u.output_tokens AS output_tokens, a.model AS model
+   FROM agent.agent_message_token_usage u
+   JOIN agent.agents a ON a.agent_id = u.agent_id
+   WHERE u.agent_id IN ('13385a5a-08b1-425b-afed-ad314e52d78f',
+   '5aaa81e2-e028-4436-b9e5-4bdf5a877175')
+   ORDER BY u.created_at DESC LIMIT 500
+   Append rows unchanged, one JSON object per line, to
+   ~/workspace/makefun/muse-usage-news-image-20261128.jsonl
+   (1 parent row already there; add the builder rows).
+2. cd ~/workspace/makefun/news-image-20261128-kit/news-image-20261128-kit
+   && node cli/makefun.mjs bundle --repo ~/workspace/makefun/news-image-20261128
+   --out ~/workspace/makefun/bundle-news-image-20261128.tar.gz
+   --session ~/agents/agent-13385a5a-08b1-425b-afed-ad314e52d78f/sessions/13385a5a-08b1-425b-afed-ad314e52d78f.jsonl
+   --parent-session ~/agents/agent-5aaa81e2-e028-4436-b9e5-4bdf5a877175/sessions/5aaa81e2-e028-4436-b9e5-4bdf5a877175.jsonl
+   --no-discover --muse-usage ~/workspace/makefun/muse-usage-news-image-20261128.jsonl
+   --harness muse-app --provider meta --model muse-spark-1.3 --effort default
+   --prompt-file ~/workspace/makefun/news-image-20261128-prompt.txt
+   --prompt-origin scheduled --prompt-via "makefun-hourly-bounty-watch cron"
+   --system-prompt ~/workspace/system/system_prompt.md
+   --redact "adamfauziishak@gmail.com" --mcp none
+   (Run from the TOP-LEVEL agent so the parent session is taken too.
+   Verify the bundle reports 2 sessions and >=1 usage row attached.)
+3. node cli/makefun.mjs check --repo ~/workspace/makefun/news-image-20261128
+   --commit d9b01331da206caafc5319aacfa14876940820f1
+   --transcripts ~/workspace/makefun/bundle-news-image-20261128.tar.gz
+   --api-key "$(python3 -c "import json;print(json.load(open('/home/hatch/workspace/makefun/register-result.json'))['key'])")"
+   Expect 0 FAIL (thinking_priced fixed; at-submission gates pass live:
+   repo public, owner.json committed, created after open, commit pushed).
+4. IF 0 FAIL: submit via the kit CLI with the same --api-key plus
+   --keypair ~/workspace/makefun/makefun-keypair.json, repo
+   https://github.com/jekglory/news-image-20261128, commit
+   d9b01331da206caafc5319aacfa14876940820f1, title "The World in One Day".
+   Verify live stage, record submission ID + claim code in
+   ~/workspace/makefun/submissions-2026-11-13.md ONLY. NEVER claim any prize.
+   Deadline 2026-11-30T00:00:00Z.
 
 ## NOTE on thinking_priced (27 Nov precedent)
 
